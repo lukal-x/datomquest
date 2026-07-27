@@ -14,6 +14,7 @@
   (ds/open! {:type :ringbuffer, :capacity 4, :eviction-policy :evict-oldest}))
 
 (defonce state (r/atom {:status :connecting}))
+(defonce client-ref (atom nil))
 
 (def server-url "ws://localhost:8087")
 
@@ -23,6 +24,7 @@
   (-> (rpc-ws/connect! server-url {:timeout-ms 3000})
       (.then
         (fn [client]
+          (reset! client-ref client)
           (-> (rpc-client/call! client :datom/load [])
               (.then
                 (fn [datoms]
@@ -81,6 +83,35 @@
              :canvas-attrs {:width 320 :height 400
                             :style {:width "100%" :height "100%" :display "block"}}]])))}))
 
+(defn ^:export datom-query!
+  "Send a Datalog query to the server. Returns a promise of results.
+   Example: (datom-query! '[:find ?e ?a ?v :where [?e ?a ?v]])"
+  [query & args]
+  (let [client @client-ref]
+    (if client
+      (apply rpc-client/call! client :datom/query (cons [query] args))
+      (js/Promise.reject (js/Error. "Not connected")))))
+
+(defn ^:export datom-pattern!
+  "Pattern-match raw datoms on the server.
+   Pattern is [e a v t m] where any element can be '? (wildcard).
+   Example: (datom-pattern! '[? :yin/type :lambda ? ?])"
+  [pattern]
+  (if-let [client @client-ref]
+    (rpc-client/call! client :datom/pattern [pattern])
+    (js/Promise.reject (js/Error. "Not connected"))))
+
+(defn ^:export datom-load!
+  "Reload datoms from the server."
+  []
+  (if-let [client @client-ref]
+    (rpc-client/call! client :datom/load [])
+    (js/Promise.reject (js/Error. "Not connected"))))
+
 (defn init
   []
+  ;; Expose query functions globally for browser console access
+  (set! (.-datomQuery js/window) datom-query!)
+  (set! (.-datomPattern js/window) datom-pattern!)
+  (set! (.-datomLoad js/window) datom-load!)
   (rd/render [main-view] (.getElementById js/document "app")))
