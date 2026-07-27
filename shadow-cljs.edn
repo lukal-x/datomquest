@@ -1,0 +1,8 @@
+{:deps {:aliases [:cljs]}
+ :dev-http {9000 "public"}
+ :builds {:demo {:target :browser
+                 :devtools {:use-document-protocol true}
+                 :modules {:main {:init-fn datomquest/init}}}
+          :datom-server {:target :node-script
+                         :main datomworld.datom-server-entry/-main
+                         :output-to "target/datom-server.js"}}}
